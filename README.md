@@ -79,9 +79,10 @@ All four were run on the same inputs, through the same real pi session, with eac
 
 - A `bash` or `codemode` result over 8 KB becomes its first 2 KB and its last 5.5 KB, with the note between them. Cuts land on line ends when one is close by.
 - It runs only when a result is first made. Earlier messages never change, so the prompt cache keeps working.
-- If pi already cut the output and saved it to a file (bash over 2,000 lines or 50 KB, or codemode's `max_output_tokens`), the head and tail come from what pi kept. The note points to pi's file and names the lines of it that are missing; for bash, that includes the lines before pi's window. Anything pi put after its own note, such as bash's `Command exited with code N`, stays at the end. Nothing is saved twice, and the model sees one note, not two. There are two exceptions:
+- If pi already cut the output and saved it to a file (bash over 2,000 lines or 50 KB, or codemode's `max_output_tokens`), the head and tail come from what pi kept. The note points to pi's file and names the lines of it that are missing; for bash, that includes the lines before pi's window. Anything pi put after its own note, such as bash's `Command exited with code N`, stays at the end. Nothing is saved twice, and the model sees one note, not two. There are three exceptions:
   - If an earlier extension changed the result so that pi's line numbers no longer fit (it reshaped pi's note, added or removed lines in bash's window, or changed the start or end codemode kept), the result is saved and capped like any other, and the note points to that file.
   - If pi's file is over 64 MB, the result stays as pi made it.
+  - If bash times out or is aborted, pi's result names no saved file, so the result is saved again and the model sees both notes (see Limits).
 - These stay whole:
   - results of 8 KB or less
   - results with images
@@ -94,7 +95,7 @@ All four were run on the same inputs, through the same real pi session, with eac
 
 ## Saved files
 
-Full outputs go to `/tmp/pi-out-<uid>/<session id>/<tool call id>.txt`, one root per user. Directories are created with mode `0700` and files with `0600`, and a file is never written through a symlink or into a file with a second link.
+Full outputs go to `/tmp/pi-out-<uid>/<session id>/<tool call id>.txt` (`-2`, `-3`… for a later result with the same id), one root per user. Directories are created with mode `0700` and files with `0600`, and a file is never written through a symlink or into a file with a second link.
 
 If the default root already exists, is yours, and group or others can write to it (a `mkdir` under umask `002` makes `0775`), the first save makes it `0700`. No other directory is chmodded. A `PI_OUT_DIR` or session directory that group or others can write to, a symlink, or another user's directory is not used: a result pi already saved is still capped and points to pi's file (unless an exception above applies), and any other result stays whole. A `PI_OUT_DIR` that others can only read (`0755`) is used as it is.
 

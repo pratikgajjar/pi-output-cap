@@ -260,11 +260,18 @@ test("the default root, if this user's and group-writable (umask 002), is made 0
 	assert.equal(statSync(target).mode & 0o777, 0o775);
 });
 
-test("saving the same call again replaces the file, not a prefix of it", () => {
+test("a reused or empty call id never overwrites the file an earlier note names", () => {
 	const result = load("sess-again");
-	result({ toolName: "bash", toolCallId: "toolu_again", content: text(lines(2000)) });
-	const out = result({ toolName: "bash", toolCallId: "toolu_again", content: text(lines(1000)) });
-	assert.equal(readFileSync(out.details.outputCap.path, "utf8"), lines(1000));
+	const first = result({ toolName: "bash", toolCallId: "toolu_again", content: text(lines(2000)) });
+	const second = result({ toolName: "bash", toolCallId: "toolu_again", content: text(lines(1000)) });
+	assert.notEqual(second.details.outputCap.path, first.details.outputCap.path);
+	assert.equal(readFileSync(first.details.outputCap.path, "utf8"), lines(2000));
+	assert.equal(readFileSync(second.details.outputCap.path, "utf8"), lines(1000));
+	const a = result({ toolName: "bash", toolCallId: "", content: text(lines(1000, "a")) });
+	const b = result({ toolName: "bash", toolCallId: "", content: text(lines(1000, "b")) });
+	assert.equal(a.details.outputCap.path, join(root, "sess-again", "call.txt"));
+	assert.equal(b.details.outputCap.path, join(root, "sess-again", "call-2.txt"));
+	assert.equal(readFileSync(a.details.outputCap.path, "utf8"), lines(1000, "a"));
 });
 
 test("a saved file is never written through a symlink or a hard link planted in the session dir", { skip: process.getuid === undefined }, () => {
@@ -280,7 +287,10 @@ test("a saved file is never written through a symlink or a hard link planted in 
 			if (plant === "hardlink") fs.linkSync(victim, at);
 			else symlinkSync(plant === "marker" ? join(victims, "created") : victim, at);
 			process.env.PI_OUT_DIR = root;
-			assert.equal(load()({ toolName: "bash", toolCallId: "toolu_x", content: text(lines(1000)) }), undefined, plant);
+			const out = load()({ toolName: "bash", toolCallId: "toolu_x", content: text(lines(1000)) });
+			// A planted marker refuses the dir; a planted result file is skipped for a new name.
+			if (plant === "marker") assert.equal(out, undefined, plant);
+			else assert.equal(out.details.outputCap.path, join(root, "sess-1", "toolu_x-2.txt"), plant);
 			assert.equal(readFileSync(victim, "utf8"), "precious", plant);
 			assert.equal(statSync(victim).mode & 0o777, 0o664, plant);
 			assert.ok(!existsSync(join(victims, "created")), plant);

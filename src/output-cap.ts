@@ -150,9 +150,9 @@ function countLines(buf: Buffer, end: number): number {
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-/** A file name from a tool call id (`toolu_…`, `call_…|fc_…`). */
-export function fileName(toolCallId: string): string {
-	return `${safeName(toolCallId)}.txt`;
+/** A file name from a tool call id (`toolu_…`, `call_…|fc_…`); `n` > 1 for a later result with the same id. */
+export function fileName(toolCallId: string, n = 1): string {
+	return `${safeName(toolCallId || "call")}${n > 1 ? `-${n}` : ""}.txt`;
 }
 
 /** One path segment: no separators, never `.` or `..`. */
@@ -227,8 +227,8 @@ export function privateDir(path: string, fix: boolean): void {
  * Write (or with `append`, create or append to) a file of this user only: never
  * through a symlink, and never into a file with another link or owner. Mode 0600.
  */
-function writePrivate(path: string, data: string, append = false): void {
-	const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | O_NOFOLLOW | (append ? constants.O_APPEND : 0), 0o600);
+function writePrivate(path: string, data: string, append = false, exclusive = false): void {
+	const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | O_NOFOLLOW | (append ? constants.O_APPEND : 0) | (exclusive ? constants.O_EXCL : 0), 0o600);
 	try {
 		const st = fstatSync(fd);
 		const uid = process.getuid?.();
@@ -373,9 +373,17 @@ export default function (pi: ExtensionAPI) {
 			const dir = join(root, safeName(ctx.sessionManager.getSessionId() || "unknown"));
 			privateDir(dir, false);
 			writePrivate(join(dir, SESSION_MARKER), "", true);
-			const path = join(dir, fileName(event.toolCallId));
-			writePrivate(path, full);
-			return path;
+			// A new file each time: a reused or empty call id never overwrites the file an earlier note names.
+			for (let n = 1; n <= 100; n++) {
+				const path = join(dir, fileName(event.toolCallId, n));
+				try {
+					writePrivate(path, full, false, true);
+					return path;
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+				}
+			}
+			throw new Error(`no free file name for ${event.toolCallId} in ${dir}`);
 		};
 		let result: ReturnType<typeof capResult>;
 		try {
