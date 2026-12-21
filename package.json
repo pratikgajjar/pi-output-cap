@@ -1,0 +1,52 @@
+{
+  "name": "@pratikgajjar/pi-output-cap",
+  "version": "0.1.0",
+  "description": "pi extension: cap long bash and codemode results in context to their head and tail, with the full output saved on disk.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "author": "Pratik Gajjar",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pratikgajjar/pi-output-cap.git"
+  },
+  "homepage": "https://github.com/pratikgajjar/pi-output-cap",
+  "bugs": {
+    "url": "https://github.com/pratikgajjar/pi-output-cap/issues"
+  },
+  "keywords": [
+    "pi",
+    "pi-package",
+    "pi-extension",
+    "context",
+    "tool-output",
+    "ai-agent"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/output-cap.ts"
+    ]
+  },
+  "files": [
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "demo": "node examples/demo.ts"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "^1.10.0",
+    "@earendil-works/pi-coding-agent": "^1.10.0",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}
