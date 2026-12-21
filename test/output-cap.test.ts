@@ -279,6 +279,7 @@ test("a saved file is never written through a symlink or a hard link planted in 
 	const victims = mkdtempSync(join(tmpdir(), "pi-out-victim-"));
 	const victim = join(victims, "precious");
 	writeFileSync(victim, "precious", { mode: 0o664 });
+	chmodSync(victim, 0o664); // whatever the umask
 	try {
 		for (const plant of ["symlink", "hardlink", "marker"] as const) {
 			const root = mkdtempSync(join(tmpdir(), "pi-out-plant-"));
