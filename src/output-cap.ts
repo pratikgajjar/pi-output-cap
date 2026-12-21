@@ -38,6 +38,7 @@
  */
 
 import { closeSync, constants, fchmodSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ToolResultEvent } from "@earendil-works/pi-coding-agent";
@@ -150,9 +151,9 @@ function countLines(buf: Buffer, end: number): number {
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-/** A file name from a tool call id (`toolu_…`, `call_…|fc_…`). */
-export function fileName(toolCallId: string): string {
-	return `${safeName(toolCallId)}.txt`;
+/** A file name from a tool call id (`toolu_…`, `call_…|fc_…`; `call` when empty), with `suffix` for a later result with the same id. */
+export function fileName(toolCallId: string, suffix = ""): string {
+	return `${safeName(toolCallId || "call")}${suffix ? `-${suffix}` : ""}.txt`;
 }
 
 /** One path segment: no separators, never `.` or `..`. */
@@ -227,8 +228,8 @@ export function privateDir(path: string, fix: boolean): void {
  * Write (or with `append`, create or append to) a file of this user only: never
  * through a symlink, and never into a file with another link or owner. Mode 0600.
  */
-function writePrivate(path: string, data: string, append = false): void {
-	const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | O_NOFOLLOW | (append ? constants.O_APPEND : 0), 0o600);
+function writePrivate(path: string, data: string, append = false, exclusive = false): void {
+	const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | O_NOFOLLOW | (append ? constants.O_APPEND : 0) | (exclusive ? constants.O_EXCL : 0), 0o600);
 	try {
 		const st = fstatSync(fd);
 		const uid = process.getuid?.();
@@ -373,9 +374,16 @@ export default function (pi: ExtensionAPI) {
 			const dir = join(root, safeName(ctx.sessionManager.getSessionId() || "unknown"));
 			privateDir(dir, false);
 			writePrivate(join(dir, SESSION_MARKER), "", true);
-			const path = join(dir, fileName(event.toolCallId));
-			writePrivate(path, full);
-			return path;
+			// A new file each time: a reused or empty call id never overwrites the file an earlier note names.
+			for (let suffix = ""; ; suffix = randomUUID().slice(0, 8)) {
+				const path = join(dir, fileName(event.toolCallId, suffix));
+				try {
+					writePrivate(path, full, false, true);
+					return path;
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+				}
+			}
 		};
 		let result: ReturnType<typeof capResult>;
 		try {

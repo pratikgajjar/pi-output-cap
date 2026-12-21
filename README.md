@@ -79,9 +79,10 @@ All four were run on the same inputs, through the same real pi session, with eac
 
 - A `bash` or `codemode` result over 8 KB becomes its first 2 KB and its last 5.5 KB, with the note between them. Cuts land on line ends when one is close by.
 - It runs only when a result is first made. Earlier messages never change, so the prompt cache keeps working.
-- If pi already cut the output and saved it to a file (bash over 2,000 lines or 50 KB, or codemode's `max_output_tokens`), the head and tail come from what pi kept. The note points to pi's file and names the lines of it that are missing; for bash, that includes the lines before pi's window. Anything pi put after its own note, such as bash's `Command exited with code N`, stays at the end. Nothing is saved twice, and the model sees one note, not two. There are two exceptions:
+- If pi already cut the output and saved it to a file (bash over 2,000 lines or 50 KB, or codemode's `max_output_tokens`), the head and tail come from what pi kept. The note points to pi's file and names the lines of it that are missing; for bash, that includes the lines before pi's window. Anything pi put after its own note, such as bash's `Command exited with code N`, stays at the end. Nothing is saved twice, and the model sees one note, not two. There are three exceptions:
   - If an earlier extension changed the result so that pi's line numbers no longer fit (it reshaped pi's note, added or removed lines in bash's window, or changed the start or end codemode kept), the result is saved and capped like any other, and the note points to that file.
   - If pi's file is over 64 MB, the result stays as pi made it.
+  - If bash times out, is aborted or killed by a signal, or pi could not save its file, pi's result names no saved file, so the result is saved again and the model sees both notes (see Limits).
 - These stay whole:
   - results of 8 KB or less
   - results with images
@@ -94,7 +95,7 @@ All four were run on the same inputs, through the same real pi session, with eac
 
 ## Saved files
 
-Full outputs go to `/tmp/pi-out-<uid>/<session id>/<tool call id>.txt`, one root per user. Directories are created with mode `0700` and files with `0600`, and a file is never written through a symlink or into a file with a second link.
+Full outputs go to `/tmp/pi-out-<uid>/<session id>/<tool call id>.txt` (`call` when the id is empty; a later result with the same id gets a random suffix, `<id>-1a2b3c4d.txt`), one root per user. Directories are created with mode `0700` and files with `0600`, and a file is never written through a symlink or into a file with a second link.
 
 If the default root already exists, is yours, and group or others can write to it (a `mkdir` under umask `002` makes `0775`), the first save makes it `0700`. No other directory is chmodded. A `PI_OUT_DIR` or session directory that group or others can write to, a symlink, or another user's directory is not used: a result pi already saved is still capped and points to pi's file (unless an exception above applies), and any other result stays whole. A `PI_OUT_DIR` that others can only read (`0755`) is used as it is.
 
@@ -118,7 +119,7 @@ The size limits are exported constants (`CAP_BYTES`, `HEAD_BYTES`, `TAIL_BYTES`,
 - When the answer is in the part left out, the model has to fetch it: one or two more calls (often a `grep`, then a `read` of the file). In a six-task agent eval (each run twice, the real outputs replayed), every answer was right with and without the cap. When the answer was at the end, the task used 65% fewer input tokens (8,457 vs 24,228). When it was in the middle, four of five tasks used more input tokens (for example 15,499 vs 9,118); the fifth used about the same. The cap pays off over a session, where the cut output would otherwise be read again on every later call.
 - When pi has already cut a bash result, the head comes from pi's window, not from the output's first line (pi keeps only the end). The note names those earlier lines, and `read` gets them.
 - A line over about 1 KB where the head is cut, or about 2.75 KB where the tail starts, is cut in the middle; the note counts it as omitted.
-- If bash times out or is aborted after pi cut its output, pi's result carries no saved-file path. This extension then saves the result again and caps it like any other, so the model sees pi's note inside the kept tail and this extension's note, with line numbers counted in what pi kept.
+- If bash times out, is aborted or killed by a signal after pi cut its output, or pi could not save its file, pi's result carries no saved-file path. This extension then saves the result again and caps it like any other, so the model sees pi's note inside the kept tail and this extension's note, with line numbers counted in what pi kept.
 - If pi's saved file is over 64 MB, the result stays as pi made it: up to 50 KB.
 - It changes `bash` and `codemode` only. `read`, `grep` and MCP tools keep their own limits.
 - Saved files stay on disk for 7 days after the session's last save; `/tmp` may be cleared sooner.
