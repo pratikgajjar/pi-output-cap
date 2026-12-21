@@ -260,18 +260,24 @@ test("the default root, if this user's and group-writable (umask 002), is made 0
 	assert.equal(statSync(target).mode & 0o777, 0o775);
 });
 
-test("a reused or empty call id never overwrites the file an earlier note names", () => {
+test("a reused or empty call id never overwrites the file an earlier note names, however many there are", () => {
 	const result = load("sess-again");
 	const first = result({ toolName: "bash", toolCallId: "toolu_again", content: text(lines(2000)) });
 	const second = result({ toolName: "bash", toolCallId: "toolu_again", content: text(lines(1000)) });
-	assert.notEqual(second.details.outputCap.path, first.details.outputCap.path);
+	assert.equal(first.details.outputCap.path, join(root, "sess-again", "toolu_again.txt"));
+	assert.match(second.details.outputCap.path, /\/toolu_again-[0-9a-f]{8}\.txt$/);
 	assert.equal(readFileSync(first.details.outputCap.path, "utf8"), lines(2000));
 	assert.equal(readFileSync(second.details.outputCap.path, "utf8"), lines(1000));
-	const a = result({ toolName: "bash", toolCallId: "", content: text(lines(1000, "a")) });
-	const b = result({ toolName: "bash", toolCallId: "", content: text(lines(1000, "b")) });
-	assert.equal(a.details.outputCap.path, join(root, "sess-again", "call.txt"));
-	assert.equal(b.details.outputCap.path, join(root, "sess-again", "call-2.txt"));
-	assert.equal(readFileSync(a.details.outputCap.path, "utf8"), lines(1000, "a"));
+	const paths = new Set<string>();
+	for (let i = 0; i < 150; i++) {
+		const out = result({ toolName: "bash", toolCallId: "", content: text(lines(1000, `r${i}`)) });
+		assert.ok(out, `result ${i} is capped`);
+		paths.add(out.details.outputCap.path);
+		assert.equal(readFileSync(out.details.outputCap.path, "utf8"), lines(1000, `r${i}`));
+	}
+	assert.equal(paths.size, 150);
+	assert.ok(paths.has(join(root, "sess-again", "call.txt")));
+	assert.equal(readFileSync(join(root, "sess-again", "call.txt"), "utf8"), lines(1000, "r0"));
 });
 
 test("a saved file is never written through a symlink or a hard link planted in the session dir", { skip: process.getuid === undefined }, () => {
@@ -281,17 +287,17 @@ test("a saved file is never written through a symlink or a hard link planted in 
 	writeFileSync(victim, "precious", { mode: 0o664 });
 	chmodSync(victim, 0o664); // whatever the umask
 	try {
-		for (const plant of ["symlink", "hardlink", "marker"] as const) {
+		for (const plant of ["symlink", "hardlink", "marker", "hardlink-marker"] as const) {
 			const root = mkdtempSync(join(tmpdir(), "pi-out-plant-"));
 			mkdirSync(join(root, "sess-1"), { mode: 0o700 });
-			const at = join(root, "sess-1", plant === "marker" ? MARKER : "toolu_x.txt");
-			if (plant === "hardlink") fs.linkSync(victim, at);
+			const at = join(root, "sess-1", plant.endsWith("marker") ? MARKER : "toolu_x.txt");
+			if (plant.startsWith("hardlink")) fs.linkSync(victim, at);
 			else symlinkSync(plant === "marker" ? join(victims, "created") : victim, at);
 			process.env.PI_OUT_DIR = root;
 			const out = load()({ toolName: "bash", toolCallId: "toolu_x", content: text(lines(1000)) });
 			// A planted marker refuses the dir; a planted result file is skipped for a new name.
-			if (plant === "marker") assert.equal(out, undefined, plant);
-			else assert.equal(out.details.outputCap.path, join(root, "sess-1", "toolu_x-2.txt"), plant);
+			if (plant.endsWith("marker")) assert.equal(out, undefined, plant);
+			else assert.match(out.details.outputCap.path, /\/sess-1\/toolu_x-[0-9a-f]{8}\.txt$/, plant);
 			assert.equal(readFileSync(victim, "utf8"), "precious", plant);
 			assert.equal(statSync(victim).mode & 0o777, 0o664, plant);
 			assert.ok(!existsSync(join(victims, "created")), plant);

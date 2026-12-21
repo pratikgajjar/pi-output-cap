@@ -38,6 +38,7 @@
  */
 
 import { closeSync, constants, fchmodSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ToolResultEvent } from "@earendil-works/pi-coding-agent";
@@ -150,9 +151,9 @@ function countLines(buf: Buffer, end: number): number {
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-/** A file name from a tool call id (`toolu_…`, `call_…|fc_…`); `n` > 1 for a later result with the same id. */
-export function fileName(toolCallId: string, n = 1): string {
-	return `${safeName(toolCallId || "call")}${n > 1 ? `-${n}` : ""}.txt`;
+/** A file name from a tool call id (`toolu_…`, `call_…|fc_…`; `call` when empty), with `suffix` for a later result with the same id. */
+export function fileName(toolCallId: string, suffix = ""): string {
+	return `${safeName(toolCallId || "call")}${suffix ? `-${suffix}` : ""}.txt`;
 }
 
 /** One path segment: no separators, never `.` or `..`. */
@@ -374,8 +375,8 @@ export default function (pi: ExtensionAPI) {
 			privateDir(dir, false);
 			writePrivate(join(dir, SESSION_MARKER), "", true);
 			// A new file each time: a reused or empty call id never overwrites the file an earlier note names.
-			for (let n = 1; n <= 100; n++) {
-				const path = join(dir, fileName(event.toolCallId, n));
+			for (let suffix = ""; ; suffix = randomUUID().slice(0, 8)) {
+				const path = join(dir, fileName(event.toolCallId, suffix));
 				try {
 					writePrivate(path, full, false, true);
 					return path;
@@ -383,7 +384,6 @@ export default function (pi: ExtensionAPI) {
 					if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
 				}
 			}
-			throw new Error(`no free file name for ${event.toolCallId} in ${dir}`);
 		};
 		let result: ReturnType<typeof capResult>;
 		try {
