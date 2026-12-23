@@ -18,7 +18,7 @@ What the model needs from a long result is usually at its ends: the command's fi
 ## Install
 
 ```bash
-pi install npm:@pratikgajjar/pi-output-cap
+pi install git:github.com/pratikgajjar/pi-output-cap
 ```
 
 It has no settings. Restart pi, or run `/reload`.
